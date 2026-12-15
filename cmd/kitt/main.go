@@ -19,7 +19,7 @@ type command struct {
 }
 
 var commands = []command{
-	{"init", "Set up AGENTS.md, RULES.md, .agents/ and kitt.toml in the current project"},
+	{"init", "Set up the current project, or save sources for new projects with -g"},
 	{"install", "Install the skills pinned in kitt.toml, or add one (-g: user level)"},
 	{"remote", "List, add or remove skill sources in kitt.toml"},
 	{"upgrade", "Upgrade all skills or one skill, showing what changes"},

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -51,45 +52,55 @@ func AddSources(opts Options, sources map[string]string) error {
 	if err != nil {
 		return err
 	}
+	return addSources(p, sources, opts.Out, false)
+}
+
+// InitGlobalSources records sources for new projects and displays the user manifest path.
+func InitGlobalSources(sources map[string]string, out io.Writer) error {
+	path, err := manifest.GlobalPath()
+	if err != nil {
+		return err
+	}
+	return addSources(paths{manifest: path, global: true}, sources, out, true)
+}
+
+func addSources(p paths, sources map[string]string, out io.Writer, initGlobal bool) error {
 	m, err := manifest.Load(p.manifest)
-	created := false
-	if errors.Is(err, fs.ErrNotExist) {
+	created := errors.Is(err, fs.ErrNotExist)
+	if created {
 		if !p.global {
 			return fmt.Errorf("no kitt.toml here: run kitt init --source <alias>=<url>")
 		}
 		m = &manifest.Manifest{Sources: map[string]string{}, Skills: map[string]*manifest.Skill{}}
-		created = true
 	} else if err != nil {
 		return err
 	}
-	aliases := make([]string, 0, len(sources))
-	for alias := range sources {
-		aliases = append(aliases, alias)
-	}
-	sort.Strings(aliases)
 	var added []string
-	for _, alias := range aliases {
+	for _, alias := range slices.Sorted(maps.Keys(sources)) {
 		url := sources[alias]
-		if existing, ok := m.Sources[alias]; ok {
-			if existing != url {
-				return fmt.Errorf("source %s already set to %s", alias, existing)
+		existing, known := m.Sources[alias]
+		if known && existing != url {
+			return fmt.Errorf("source %s already set to %s", alias, existing)
+		}
+		if !known || initGlobal {
+			if err := source.Check(url); err != nil {
+				return fmt.Errorf("source %s: %s is not a reachable git repository", alias, url)
 			}
-			continue
 		}
-		if err := source.Check(url); err != nil {
-			return fmt.Errorf("source %s: %s is not a reachable git repository", alias, url)
+		if !known {
+			m.Sources[alias] = url
+			added = append(added, alias)
 		}
-		m.Sources[alias] = url
-		added = append(added, alias)
 	}
-	if len(added) == 0 {
-		return nil
+	if len(added) != 0 {
+		if err := m.Save(p.manifest); err != nil {
+			return err
+		}
 	}
-	if err := m.Save(p.manifest); err != nil {
-		return err
-	}
-	out := outputOf(opts.Out)
-	if created {
+	out = outputOf(out)
+	if initGlobal {
+		fmt.Fprintln(out, p.manifest)
+	} else if created && len(added) != 0 {
 		fmt.Fprintf(out, "created %s\n", p.manifest)
 	}
 	for _, alias := range added {
