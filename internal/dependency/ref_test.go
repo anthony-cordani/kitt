@@ -22,7 +22,7 @@ func TestParseRef(t *testing.T) {
 		{in: "other-source/a1@0.0.0", want: dependency.Ref{Source: "other-source", Name: "a1", Constraint: "0.0.0"}},
 		{in: "Team_1/review@^1", want: dependency.Ref{Source: "Team_1", Name: "review", Constraint: "^1"}},
 		{in: "team.skills/review@^1", want: dependency.Ref{Source: "team.skills", Name: "review", Constraint: "^1"}},
-		{in: "nexus-skills/review@^1", want: dependency.Ref{Source: "nexus-skills", Name: "review", Constraint: "^1"}},
+		{in: "team-skills/review@^1", want: dependency.Ref{Source: "team-skills", Name: "review", Constraint: "^1"}},
 		{in: "a.b_c/review@^1", want: dependency.Ref{Source: "a.b_c", Name: "review", Constraint: "^1"}},
 		{in: strings.Repeat("a", 64) + "@^0", want: dependency.Ref{Name: strings.Repeat("a", 64), Constraint: "^0"}},
 	}

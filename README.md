@@ -56,7 +56,7 @@ Use `kitt init --no-defaults` to skip defaults for one run. To skip specific def
 
 ```toml
 [defaults]
-skip = ["nexus/adr"]
+skip = ["team/adr"]
 ```
 
 ## What kitt writes in a project

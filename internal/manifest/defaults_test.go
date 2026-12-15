@@ -12,12 +12,12 @@ import (
 
 func TestDefaultsSkipRoundTrip(t *testing.T) {
 	path := filepath.Join(t.TempDir(), manifest.FileName)
-	testutil.WriteFile(t, path, "[sources]\nnexus = \"file:///skills\"\n[defaults]\nskip = [\"nexus/adr\", \"nexus/code-review\"]\n")
+	testutil.WriteFile(t, path, "[sources]\nteam = \"file:///skills\"\n[defaults]\nskip = [\"team/adr\", \"team/code-review\"]\n")
 	m, err := manifest.Load(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := &manifest.Defaults{Skip: []string{"nexus/adr", "nexus/code-review"}}
+	want := &manifest.Defaults{Skip: []string{"team/adr", "team/code-review"}}
 	if !reflect.DeepEqual(m.Defaults, want) {
 		t.Fatalf("defaults = %+v, want %+v", m.Defaults, want)
 	}
