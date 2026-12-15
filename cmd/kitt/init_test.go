@@ -137,8 +137,12 @@ func TestInitGlobalRejectsUnreachableSource(t *testing.T) {
 
 func TestInitGlobalUsageErrors(t *testing.T) {
 	_, path := initTestProject(t)
-	stdin, err := os.Open(os.DevNull)
+	stdin, writer, err := os.Pipe()
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := writer.Close(); err != nil {
+		stdin.Close()
 		t.Fatal(err)
 	}
 	original := os.Stdin

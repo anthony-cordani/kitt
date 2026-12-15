@@ -180,10 +180,5 @@ func prompt(in *bufio.Reader, out io.Writer, question string) (string, error) {
 
 func isTerminal(f *os.File) bool {
 	info, err := f.Stat()
-	if err != nil || info.Mode()&os.ModeCharDevice == 0 || f.Name() == os.DevNull {
-		return false
-	}
-	// Redirected stdin can refer to /dev/null, which is also a character device.
-	null, err := os.Stat(os.DevNull)
-	return err != nil || !os.SameFile(info, null)
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }
