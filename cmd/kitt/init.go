@@ -6,10 +6,14 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
+	"github.com/anthony-cordani/kitt/internal/install"
+	"github.com/anthony-cordani/kitt/internal/manifest"
 	"github.com/anthony-cordani/kitt/internal/scaffold"
 	"github.com/anthony-cordani/kitt/internal/source"
 )
@@ -32,11 +36,12 @@ func initCmd(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("init", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: kitt init [--source alias=url]... [--no-defaults]")
+		fmt.Fprintln(stderr, "Usage: kitt init [-g] [--source alias=url]... [--no-defaults]")
 		fs.PrintDefaults()
 	}
 	sources := sourceFlags{}
 	fs.Var(sources, "source", "skills repository as alias=url (repeatable)")
+	global := fs.Bool("g", false, "save sources in the user kitt.toml")
 	noDefaults := fs.Bool("no-defaults", false, "do not add the default skills of the sources")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -48,22 +53,83 @@ func initCmd(args []string, stdout, stderr io.Writer) int {
 		fs.Usage()
 		return 1
 	}
-	root, err := os.Getwd()
+	var err error
+	if *global {
+		var hasNoDefaults bool
+		fs.Visit(func(f *flag.Flag) {
+			hasNoDefaults = hasNoDefaults || f.Name == "no-defaults"
+		})
+		switch {
+		case hasNoDefaults:
+			fmt.Fprintln(stderr, "kitt init: --no-defaults cannot be used with -g")
+			fs.Usage()
+			return 1
+		case len(sources) == 0 && !isTerminal(os.Stdin):
+			fmt.Fprintln(stderr, "kitt init: -g requires at least one --source alias=url when stdin is not a terminal")
+			fs.Usage()
+			return 1
+		}
+		err = initGlobal(sources, stdout)
+	} else {
+		err = initProject(sources, stdout, *noDefaults)
+	}
 	if err != nil {
 		fmt.Fprintf(stderr, "kitt init: %v\n", err)
 		return 1
 	}
-	if len(sources) == 0 && isTerminal(os.Stdin) && !exists(filepath.Join(root, "kitt.toml")) {
-		if err := askSources(bufio.NewReader(os.Stdin), stdout, sources); err != nil {
-			fmt.Fprintf(stderr, "kitt init: %v\n", err)
-			return 1
+	return 0
+}
+
+func initGlobal(sources sourceFlags, out io.Writer) error {
+	if len(sources) == 0 {
+		if err := askSources(bufio.NewReader(os.Stdin), out, sources); err != nil {
+			return err
+		}
+		if len(sources) == 0 {
+			return nil
 		}
 	}
-	if err := scaffold.Init(scaffold.Options{Root: root, Sources: sources, Out: stdout, NoDefaults: *noDefaults}); err != nil {
-		fmt.Fprintf(stderr, "kitt init: %v\n", err)
-		return 1
+	return install.InitGlobalSources(sources, out)
+}
+
+func initProject(sources sourceFlags, out io.Writer, noDefaults bool) error {
+	root, err := os.Getwd()
+	if err != nil {
+		return err
 	}
-	return 0
+	if len(sources) == 0 {
+		if _, err := os.Stat(filepath.Join(root, manifest.FileName)); os.IsNotExist(err) {
+			inherited, err := userSources()
+			if err != nil {
+				return err
+			}
+			if len(inherited) > 0 {
+				sources = inherited
+				aliases := slices.Sorted(maps.Keys(sources))
+				fmt.Fprintf(out, "using user-level sources: %s\n", strings.Join(aliases, ", "))
+			} else if isTerminal(os.Stdin) {
+				if err := askSources(bufio.NewReader(os.Stdin), out, sources); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return scaffold.Init(scaffold.Options{Root: root, Sources: sources, Out: out, NoDefaults: noDefaults})
+}
+
+func userSources() (sourceFlags, error) {
+	path, err := manifest.GlobalPath()
+	if err != nil {
+		return nil, err
+	}
+	m, err := manifest.Load(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", path, err)
+	}
+	return m.Sources, nil
 }
 
 // askSources asks for skills repositories until an empty answer.
@@ -115,9 +181,4 @@ func prompt(in *bufio.Reader, out io.Writer, question string) (string, error) {
 func isTerminal(f *os.File) bool {
 	info, err := f.Stat()
 	return err == nil && info.Mode()&os.ModeCharDevice != 0
-}
-
-func exists(path string) bool {
-	_, err := os.Stat(path)
-	return err == nil
 }

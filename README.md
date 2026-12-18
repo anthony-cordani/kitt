@@ -56,7 +56,7 @@ Use `kitt init --no-defaults` to skip defaults for one run. To skip specific def
 
 ```toml
 [defaults]
-skip = ["nexus/adr"]
+skip = ["team/adr"]
 ```
 
 ## What kitt writes in a project
@@ -80,7 +80,7 @@ kitt never overwrites a file it did not create. On a project that already has an
 
 | Command | What it does |
 |---|---|
-| `kitt init [--source alias=url]… [--no-defaults]` | Writes the missing project files, installs the git hooks, installs the skills. Without `--source`, asks for the skills repositories and checks that git can reach them. |
+| `kitt init [-g] [--source alias=url]… [--no-defaults]` | Writes missing project files and installs git hooks and skills. With `-g`, saves reachable skills repositories to the user `kitt.toml` for new projects. |
 | `kitt install` | Restores every skill exactly as pinned in `kitt.toml`. Fast and offline when nothing changed. |
 | `kitt install [source/]skill[@constraint]` | Adds a skill and pins it. The source can be omitted when only one source has a skill of that name. |
 | `kitt remote [-g]` | Lists configured skill sources, sorted by alias. |
@@ -94,6 +94,8 @@ kitt never overwrites a file it did not create. On a project that already has an
 | `kitt doctor --warn` | Prints problems only; always exits 0 unless the check itself fails. |
 | `kitt release <skill>` | In a skills repository: tags and pushes a new version of a skill (see below). |
 | `kitt --version` | Prints the installed version. |
+
+`kitt init -g --source alias=url` creates or updates the user `kitt.toml` with skills repositories (repeatable `--source`). It only saves source settings. In a project without a `kitt.toml`, `kitt init` uses those sources if you omit `--source`. If there are no user-level sources, it prompts in a terminal.
 
 `install`, `upgrade`, `list`, `show`, `remote` and `doctor` take `-g` to work on user-level skills instead of the current project. The first time, give the skills repository: `kitt install -g --source alias=url <skill>` creates the user `kitt.toml` (repeatable `--source`). In a project that already has a `kitt.toml`, `kitt install --source alias=url` or `kitt remote add alias url` adds the source to it.
 
