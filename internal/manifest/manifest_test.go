@@ -3,6 +3,7 @@ package manifest_test
 import (
 	"errors"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -85,6 +86,75 @@ func TestLoadMissingFileIsNotExist(t *testing.T) {
 	_, err := manifest.Load(path)
 	if !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("Load missing = %v, want fs.ErrNotExist", err)
+	}
+}
+
+func TestGitignoreSkillsRoundTrip(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "kitt.toml")
+	testutil.WriteFile(t, path, "gitignore.skills = \"managed\"\n")
+	m, err := manifest.Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if err := m.Save(path); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	saved, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("ReadFile: %v", err)
+	}
+	if !strings.Contains(string(saved), "[gitignore]\n") || !strings.Contains(string(saved), `skills = "managed"`) {
+		t.Fatalf("Save = %s, want a gitignore table with skills set to managed", saved)
+	}
+	if _, err := manifest.Load(path); err != nil {
+		t.Fatalf("Load saved manifest: %v", err)
+	}
+}
+
+func TestGitignoreSkillsOmitted(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "kitt.toml")
+	testutil.WriteFile(t, path, "")
+	m, err := manifest.Load(path)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if err := m.Save(path); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	saved, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("ReadFile: %v", err)
+	}
+	if strings.Contains(string(saved), "gitignore") {
+		t.Fatalf("Save = %s, want gitignore omitted", saved)
+	}
+}
+
+func TestGitignoreSkillsInvalid(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		value string
+	}{
+		{name: "empty", value: `""`},
+		{name: "invalid", value: `"manual"`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "kitt.toml")
+			testutil.WriteFile(t, path, "gitignore.skills = "+tc.value+"\n")
+			_, err := manifest.Load(path)
+			if err == nil || !strings.Contains(err.Error(), "gitignore.skills") || !strings.Contains(err.Error(), "managed") {
+				t.Fatalf("Load gitignore.skills = %s: %v, want an error naming gitignore.skills and managed", tc.value, err)
+			}
+		})
+	}
+}
+
+func TestGitignoreSkillsUnknownNestedKey(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "kitt.toml")
+	testutil.WriteFile(t, path, "[gitignore]\nskills = \"managed\"\nsurprise = true\n")
+	_, err := manifest.Load(path)
+	if err == nil || !strings.Contains(err.Error(), "gitignore.surprise") {
+		t.Fatalf("Load unknown = %v, want an error naming gitignore.surprise", err)
 	}
 }
 
