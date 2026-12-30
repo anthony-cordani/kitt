@@ -724,7 +724,7 @@ func TestManagedGitignoreRollback(t *testing.T) {
 	if after := transactionSnapshot(t, p); !reflect.DeepEqual(before, after) {
 		t.Fatalf("rollback changed managed state:\nbefore %v\nafter %v", before, after)
 	}
-	want := prefix + gitignoreStart + "\n/.agents/skills/.kitt-installed\n" +
+	want := prefix + gitignoreStart + "\n/.agents/skills/.kitt-installed\n/.agents/skills/.kitt-tmp-*\n" +
 		"/.agents/skills/alpha/\n/.agents/skills/beta/\n/.claude/skills/alpha\n/.claude/skills/beta\n" +
 		gitignoreEnd + "\n" + suffix
 	if string(during) != want {

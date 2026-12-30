@@ -18,7 +18,7 @@ const reviewIgnoreRules = "/.agents/skills/review/\n/.claude/skills/review\n"
 const ignoreDrift = "outdated: .gitignore kitt block (run kitt install)"
 
 func managedIgnoreBlock(rules string) string {
-	return "# >>> kitt (managed by kitt, do not edit)\n/.agents/skills/.kitt-installed\n" + rules + "# <<< kitt\n"
+	return "# >>> kitt (managed by kitt, do not edit)\n/.agents/skills/.kitt-installed\n/.agents/skills/.kitt-tmp-*\n" + rules + "# <<< kitt\n"
 }
 
 func assertGitignore(t *testing.T, project, want string) {

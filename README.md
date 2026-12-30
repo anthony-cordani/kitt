@@ -172,7 +172,7 @@ By default, kitt ignores all of `.agents/skills/` and `.claude/skills/`. To vers
 gitignore.skills = "managed"
 ```
 
-Run `kitt install`. The generated block now ignores the local `.kitt-installed` registry, each installed skill (including dependencies and `kitt-bootstrap` when present), and its matching Claude link. Git can track skills you add by hand. Other ignore rules still apply, and files already tracked stay tracked.
+Run `kitt install`. The generated block now ignores the local `.kitt-installed` registry, reserved `.kitt-tmp-*` paths under `.agents/skills/`, each installed skill (including dependencies and `kitt-bootstrap` when present), and its matching Claude link. Git can track skills you add by hand. Other ignore rules still apply, and files already tracked stay tracked.
 
 Remove the setting and run `kitt install` to restore the default block. Use `kitt doctor` to check for drift. Update kitt on all machines that run it, including via Git hooks, before opting in. Older versions reject the new key.
 

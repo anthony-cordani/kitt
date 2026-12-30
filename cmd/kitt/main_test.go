@@ -170,6 +170,9 @@ func TestRunManagedGitignore(t *testing.T) {
 		}
 	}
 	read(".agents/skills/.kitt-installed")
+	for _, rel := range []string{".kitt-tmp-plan-123/skill/SKILL.md", ".kitt-tmp-backup-123/skill/SKILL.md", ".kitt-tmp-state-123", ".kitt-tmp-rollback-123"} {
+		testutil.WriteFile(t, filepath.Join(project, ".agents", "skills", rel), "temporary\n")
+	}
 	assertStatus("managed with installed skills", manualStatus)
 
 	testutil.WriteFile(t, agents, agentsBody)

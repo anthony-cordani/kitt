@@ -454,6 +454,7 @@ func projectGitignore(p paths, m *manifest.Manifest, active bool) (string, error
 	var b strings.Builder
 	b.WriteString(gitignoreStart + "\n")
 	b.WriteString("/.agents/skills/" + installedFile + "\n")
+	b.WriteString("/.agents/skills/" + tempPrefix + "*\n")
 	var claude []string
 	for _, name := range slices.Sorted(maps.Keys(state.names)) {
 		if !active && name == templates.BootstrapSkill {
