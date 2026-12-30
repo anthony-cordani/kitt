@@ -67,8 +67,8 @@ skip = ["team/adr"]
 | `AGENTS.md` | yes | What every assistant reads first; includes the project memory index and the kitt section |
 | `RULES.md` | yes | Team rules, for humans and assistants, checked in review |
 | `.agents/docs/` | yes | Project memory: one Markdown file per non-obvious topic, in subfolders if you want |
-| `.agents/skills/` | no | Installed skills (restored by `kitt install`) |
-| `.claude/skills/<name>` | no | Links for Claude Code, one per skill |
+| `.agents/skills/` | no by default | Installed skills (restored by `kitt install`) |
+| `.claude/skills/<name>` | no by default | Links for Claude Code, one per skill |
 | `.gitignore` | yes | A block managed by kitt for the unversioned paths |
 | `.git/hooks/post-merge`, `post-checkout`, `pre-push` | no | Run `kitt install` after a pull or a checkout; warn about stale project docs before a push without ever blocking it |
 
@@ -163,6 +163,18 @@ hash = "h1:Lr…"
 ```
 
 You can edit `[sources]` and the `source` / `version` of a skill by hand; `kitt install` resolves and pins entries that have no `resolved` block. A `version` edit that excludes the current pin makes install and upgrade fail with a stale-pin error. Restore a range that includes the pin, or delete that skill's `resolved` block and run `kitt install` to resolve it again. After changing a skill's source, clear its `resolved` block too. User-level skills use the same format in `~/Library/Application Support/kitt/kitt.toml` (macOS), `~/.config/kitt/kitt.toml` (Linux) or `%AppData%\kitt\kitt.toml` (Windows), and install into `~/.agents/skills/`.
+
+### Keep local skills in Git
+
+By default, kitt ignores all of `.agents/skills/` and `.claude/skills/`. To version your own skills alongside installed ones, add this line at the top of the project's `kitt.toml`, before any table headers:
+
+```toml
+gitignore.skills = "managed"
+```
+
+Run `kitt install`. The generated block now ignores the local `.kitt-installed` registry, each installed skill (including dependencies and `kitt-bootstrap` when present), and its matching Claude link. Git can track skills you add by hand. Other ignore rules still apply, and files already tracked stay tracked.
+
+Remove the setting and run `kitt install` to restore the default block. Use `kitt doctor` to check for drift. Update kitt on all machines that run it, including via Git hooks, before opting in. Older versions reject the new key.
 
 ## Project memory
 

@@ -95,6 +95,107 @@ func TestRunInitSourceFlagRequiresEquals(t *testing.T) {
 	}
 }
 
+func TestRunManagedGitignore(t *testing.T) {
+	testutil.IsolateHome(t)
+	project := testutil.NewRepo(t)
+	repo := testutil.NewRepo(t)
+	testutil.Release(t, repo, "leaf", "1.0.0")
+	testutil.WriteSkillRequires(t, repo, "review", "1.0.0", []string{"leaf@^1"})
+	testutil.Commit(t, repo, "review 1.0.0")
+	testutil.Git(t, repo, "tag", "review/v1.0.0")
+	t.Chdir(project)
+
+	const managed = "gitignore.skills = \"managed\"\n"
+	const defaultIgnore = "# >>> kitt (managed by kitt, do not edit)\n/.agents/skills/\n/.claude/skills/\n# <<< kitt\n"
+	const manualStatus = "?? .agents/skills/manual/SKILL.md\n?? .claude/skills/manual/SKILL.md"
+	roots := []string{".agents/skills", ".claude/skills"}
+	sources := "[sources]\ndemo = \"" + testutil.URL(repo) + "\"\n"
+	manifest := filepath.Join(project, "kitt.toml")
+	testutil.WriteFile(t, manifest, sources)
+
+	read := func(path string) string {
+		t.Helper()
+		data, err := os.ReadFile(filepath.Join(project, path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	assertDefaultIgnore := func() {
+		t.Helper()
+		if got := read(".gitignore"); got != defaultIgnore {
+			t.Fatalf(".gitignore = %q, want %q", got, defaultIgnore)
+		}
+	}
+	assertStatus := func(stage, want string) {
+		t.Helper()
+		got := testutil.Git(t, project, "status", "--porcelain=v1", "--untracked-files=all", "--", ".agents/skills", ".claude/skills")
+		t.Logf("%s git status = %q", stage, got)
+		if got != want {
+			t.Fatalf("%s git status = %q, want %q", stage, got, want)
+		}
+	}
+	assertRun := func(wantCode int, wantStderr string, args ...string) {
+		t.Helper()
+		var stdout, stderr bytes.Buffer
+		if code := run(args, &stdout, &stderr); code != wantCode || !strings.Contains(stderr.String(), wantStderr) {
+			t.Fatalf("%v exit %d, want %d with stderr containing %q\nstdout: %s\nstderr: %s", args, code, wantCode, wantStderr, stdout.String(), stderr.String())
+		}
+	}
+
+	assertRun(0, "", "install", "demo/review@^1")
+	assertDefaultIgnore()
+	for _, root := range roots {
+		testutil.WriteFile(t, filepath.Join(project, root, "manual", "SKILL.md"), "manual skill\n")
+	}
+	assertStatus("default", "")
+
+	testutil.WriteFile(t, manifest, managed+read("kitt.toml"))
+	if code, stdout, stderr := runDoctor(); code != 2 || !strings.Contains(stdout, "outdated: .gitignore kitt block") {
+		t.Fatalf("doctor exit %d, want 2 with outdated .gitignore\nstdout: %s\nstderr: %s", code, stdout, stderr)
+	}
+	assertRun(0, "", "install")
+	if code, stdout, stderr := runDoctor(); code != 0 {
+		t.Fatalf("doctor exit %d, want 0\nstdout: %s\nstderr: %s", code, stdout, stderr)
+	}
+
+	agents := filepath.Join(project, "AGENTS.md")
+	const agentsBody = "# Project\n"
+	testutil.WriteFile(t, agents, agentsBody+"\n<!-- kitt:bootstrap -->\n")
+	assertRun(0, "", "install")
+	installed := []string{"review", "leaf", "kitt-bootstrap"}
+	for _, root := range roots {
+		for _, name := range installed {
+			read(filepath.Join(root, name, "SKILL.md"))
+		}
+	}
+	read(".agents/skills/.kitt-installed")
+	assertStatus("managed with installed skills", manualStatus)
+
+	testutil.WriteFile(t, agents, agentsBody)
+	testutil.WriteFile(t, manifest, managed+sources)
+	assertRun(0, "", "install")
+	for _, root := range roots {
+		for _, name := range installed {
+			path := filepath.Join(project, root, name)
+			if _, err := os.Lstat(path); !os.IsNotExist(err) {
+				t.Fatalf("expected %s to be removed, stat error: %v", path, err)
+			}
+		}
+		testutil.WriteFile(t, filepath.Join(project, root, "review", "SKILL.md"), "manual review skill\n")
+	}
+	assertStatus("managed after pruning", "?? .agents/skills/manual/SKILL.md\n?? .agents/skills/review/SKILL.md\n"+
+		"?? .claude/skills/manual/SKILL.md\n?? .claude/skills/review/SKILL.md")
+
+	testutil.WriteFile(t, manifest, sources)
+	assertRun(0, "", "install")
+	assertDefaultIgnore()
+	assertStatus("default restored", "")
+
+	testutil.WriteFile(t, manifest, "gitignore.skills = \"unknown\"\n"+sources)
+	assertRun(1, "gitignore.skills", "install")
+}
+
 func TestRunDoctorExitCodes(t *testing.T) {
 	testutil.IsolateHome(t)
 	project := testutil.NewRepo(t)
