@@ -16,9 +16,15 @@ const FileName = "kitt.toml"
 
 // Manifest is the content of a kitt.toml file.
 type Manifest struct {
-	Sources  map[string]string `toml:"sources"`
-	Skills   map[string]*Skill `toml:"skills"`
-	Defaults *Defaults         `toml:"defaults,omitempty"`
+	Sources   map[string]string `toml:"sources"`
+	Skills    map[string]*Skill `toml:"skills"`
+	Defaults  *Defaults         `toml:"defaults,omitempty"`
+	Gitignore *Gitignore        `toml:"gitignore,omitempty"`
+}
+
+// Gitignore configures the project's generated ignore rules.
+type Gitignore struct {
+	Skills string `toml:"skills,omitempty"`
 }
 
 // Defaults configures which source defaults the project skips.
@@ -68,6 +74,9 @@ func Load(path string) (*Manifest, error) {
 			keys[i] = key.String()
 		}
 		return nil, fmt.Errorf("load manifest: unknown keys: %s", strings.Join(keys, ", "))
+	}
+	if md.IsDefined("gitignore", "skills") && m.Gitignore.Skills != "managed" {
+		return nil, fmt.Errorf("load manifest: gitignore.skills must be %q or omitted, got %q", "managed", m.Gitignore.Skills)
 	}
 	if m.Sources == nil {
 		m.Sources = map[string]string{}

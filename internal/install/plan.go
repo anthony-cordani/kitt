@@ -310,7 +310,7 @@ func stageAndApplyPlan(p paths, m *manifest.Manifest, plan *dependency.Plan, acc
 	if err = applyStep("finish", p.root); err != nil {
 		return nil, err
 	}
-	if err = finish(p, sortedNames(next.Skills), prune, &report); err != nil {
+	if err = finish(p, sortedNames(next.Skills), prune, &report, next); err != nil {
 		return nil, err
 	}
 	if p.installed.dirty {
@@ -415,7 +415,7 @@ func planningManifest(p paths, m *manifest.Manifest, access *installSources, tar
 			return nil, err
 		}
 	}
-	current := &manifest.Manifest{Sources: maps.Clone(m.Sources), Skills: map[string]*manifest.Skill{}, Defaults: m.Defaults}
+	current := &manifest.Manifest{Sources: maps.Clone(m.Sources), Skills: map[string]*manifest.Skill{}, Defaults: m.Defaults, Gitignore: m.Gitignore}
 	for _, name := range sortedNames(m.Skills) {
 		s := m.Skills[name]
 		if s == nil {
@@ -665,7 +665,7 @@ func pinnedRequirements(p paths, s *manifest.Skill, name string, access *install
 }
 
 func plannedManifest(m *manifest.Manifest, plan *dependency.Plan, staged map[string]stagedSkill, unknown map[string]bool) *manifest.Manifest {
-	next := &manifest.Manifest{Sources: maps.Clone(m.Sources), Skills: map[string]*manifest.Skill{}, Defaults: m.Defaults}
+	next := &manifest.Manifest{Sources: maps.Clone(m.Sources), Skills: map[string]*manifest.Skill{}, Defaults: m.Defaults, Gitignore: m.Gitignore}
 	snapshots := false
 	for _, n := range plan.Nodes {
 		if unknown[n.Name] {

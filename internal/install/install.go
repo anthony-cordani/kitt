@@ -18,6 +18,7 @@ import (
 	"github.com/anthony-cordani/kitt/internal/manifest"
 	"github.com/anthony-cordani/kitt/internal/skill"
 	"github.com/anthony-cordani/kitt/internal/source"
+	"github.com/anthony-cordani/kitt/internal/templates"
 )
 
 const (
@@ -388,13 +389,13 @@ func pruneSkills(state *installedState, managed []string, out io.Writer) error {
 	return nil
 }
 
-func writeGitignore(root string) error {
+func writeGitignore(root, block string) error {
 	path := filepath.Join(root, ".gitignore")
 	data, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("read .gitignore: %w", err)
 	}
-	updated, changed := mergeGitignore(string(data))
+	updated, changed := mergeGitignore(string(data), block)
 	if !changed {
 		return nil
 	}
@@ -404,8 +405,7 @@ func writeGitignore(root string) error {
 	return nil
 }
 
-func mergeGitignore(existing string) (string, bool) {
-	block := renderGitignore()
+func mergeGitignore(existing, block string) (string, bool) {
 	if start, end, ok := findManagedBlock(existing); ok {
 		updated := existing[:start] + block + existing[end:]
 		return updated, updated != existing
@@ -430,6 +430,57 @@ func renderGitignore() string {
 	b.WriteString(gitignoreEnd)
 	b.WriteByte('\n')
 	return b.String()
+}
+
+func projectGitignore(p paths, m *manifest.Manifest, active bool) (string, error) {
+	if m.Gitignore == nil || m.Gitignore.Skills != "managed" {
+		return renderGitignore(), nil
+	}
+	state := p.installed
+	if state == nil {
+		// Doctor uses the same ownership evidence with writes deferred.
+		var err error
+		state, err = readInstalledWithMode(p, m, true)
+		if err != nil {
+			return "", err
+		}
+		for _, name := range sortedNames(m.Skills) {
+			if err := state.adopt(name, m.Skills[name]); err != nil {
+				return "", err
+			}
+		}
+	}
+
+	var b strings.Builder
+	b.WriteString(gitignoreStart + "\n")
+	b.WriteString("/.agents/skills/" + installedFile + "\n")
+	b.WriteString("/.agents/skills/" + tempPrefix + "*\n")
+	var claude []string
+	for _, name := range slices.Sorted(maps.Keys(state.names)) {
+		if !active && name == templates.BootstrapSkill {
+			continue
+		}
+		dest := filepath.Join(p.skillsDir, name)
+		info, err := os.Lstat(dest)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return "", fmt.Errorf("stat installed skill %s: %w", name, err)
+		}
+		if !info.IsDir() {
+			continue
+		}
+		b.WriteString("/.agents/skills/" + name + "/\n")
+		if sameDir(filepath.Join(p.claudeDir, name), dest) {
+			claude = append(claude, name)
+		}
+	}
+	for _, name := range claude {
+		b.WriteString("/.claude/skills/" + name + "\n")
+	}
+	b.WriteString(gitignoreEnd + "\n")
+	return b.String(), nil
 }
 
 // findManagedBlock returns the byte range of the managed block, including the
