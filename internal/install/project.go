@@ -11,11 +11,12 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/anthony-cordani/kitt/internal/manifest"
 	"github.com/anthony-cordani/kitt/internal/templates"
 	"go.yaml.in/yaml/v3"
 )
 
-func finish(p paths, names []string, prune bool, out io.Writer) error {
+func finish(p paths, names []string, prune bool, out io.Writer, m *manifest.Manifest) error {
 	previouslyInstalled := make(map[string]bool, len(p.installed.names))
 	for name := range p.installed.names {
 		previouslyInstalled[name] = true
@@ -60,7 +61,11 @@ func finish(p paths, names []string, prune bool, out io.Writer) error {
 	if err := syncLinks(p, names, previouslyInstalled, out); err != nil {
 		return err
 	}
-	return writeGitignore(p.root)
+	block, err := projectGitignore(p, m, active)
+	if err != nil {
+		return err
+	}
+	return writeGitignore(p.root, block)
 }
 
 func syncBootstrap(p paths, active bool) error {

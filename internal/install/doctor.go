@@ -58,7 +58,7 @@ func Doctor(opts Options) (int, error) {
 		return 0, err
 	}
 	if !p.global {
-		if err := d.project(agents, agentsExists); err != nil {
+		if err := d.project(agents, agentsExists, m); err != nil {
 			return 0, err
 		}
 	}
@@ -169,11 +169,12 @@ func (d *doctor) links(names []string) error {
 	return nil
 }
 
-func (d *doctor) project(agents string, agentsExists bool) error {
-	if err := d.gitignore(); err != nil {
+func (d *doctor) project(agents string, agentsExists bool, m *manifest.Manifest) error {
+	active := agentsExists && bootstrapActive(agents)
+	if err := d.gitignore(m, active); err != nil {
 		return err
 	}
-	if agentsExists && bootstrapActive(agents) {
+	if active {
 		d.line("pending: AGENTS.md setup (ask your AI assistant to run the kitt-bootstrap skill)")
 	}
 	if err := d.docs(agents); err != nil {
@@ -182,7 +183,7 @@ func (d *doctor) project(agents string, agentsExists bool) error {
 	return d.staleDocs()
 }
 
-func (d *doctor) gitignore() error {
+func (d *doctor) gitignore(m *manifest.Manifest, active bool) error {
 	data, err := os.ReadFile(filepath.Join(d.p.root, ".gitignore"))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("read .gitignore: %w", err)
@@ -191,7 +192,11 @@ func (d *doctor) gitignore() error {
 	if start, end, ok := findManagedBlock(string(data)); ok {
 		current = string(data)[start:end]
 	}
-	if current != renderGitignore() {
+	expected, err := projectGitignore(d.p, m, active)
+	if err != nil {
+		return err
+	}
+	if current != expected {
 		d.line("outdated: .gitignore kitt block (run kitt install)")
 	}
 	return nil

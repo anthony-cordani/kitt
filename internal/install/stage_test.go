@@ -156,6 +156,50 @@ func transactionProject(t *testing.T, global bool, repo string) (paths, Options)
 	return p, opts
 }
 
+func TestManagedGitignoreDoctorBadRegistry(t *testing.T) {
+	p, opts, _ := transactionFixture(t, false)
+	testutil.WriteFile(t, p.manifest, "gitignore.skills = \"managed\"\n")
+	registry := filepath.Join(p.skillsDir, installedFile)
+	const badRegistry = "bad/name\n"
+	testutil.WriteFile(t, registry, badRegistry)
+	gitignore := filepath.Join(p.root, ".gitignore")
+	const sentinel = "# sentinel\n"
+	testutil.WriteFile(t, gitignore, sentinel)
+
+	if _, err := Doctor(opts); err == nil || !strings.Contains(err.Error(), "read installed skills") {
+		t.Fatalf("Doctor error = %v, want read installed skills", err)
+	}
+	if data, err := os.ReadFile(registry); err != nil || string(data) != badRegistry {
+		t.Fatalf("registry = %q, %v, want %q", data, err, badRegistry)
+	}
+	if data, err := os.ReadFile(gitignore); err != nil || string(data) != sentinel {
+		t.Fatalf(".gitignore = %q, %v, want %q", data, err, sentinel)
+	}
+}
+
+func TestManagedGitignoreFinishReadFailure(t *testing.T) {
+	p, _, _ := transactionFixture(t, false)
+	testutil.WriteFile(t, p.manifest, "gitignore.skills = \"managed\"\n")
+	gitignore := filepath.Join(p.root, ".gitignore")
+	const sentinel = "# sentinel\n"
+	testutil.WriteFile(t, gitignore, sentinel)
+	if err := os.Mkdir(filepath.Join(p.root, "AGENTS.md"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	m, err := manifest.Load(p.manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.installed = &installedState{dir: p.skillsDir, names: map[string]bool{}}
+
+	if err := finish(p, nil, false, io.Discard, m); err == nil || !strings.Contains(err.Error(), "read AGENTS.md") {
+		t.Fatalf("finish error = %v, want read AGENTS.md", err)
+	}
+	if data, err := os.ReadFile(gitignore); err != nil || string(data) != sentinel {
+		t.Fatalf(".gitignore = %q, %v, want %q", data, err, sentinel)
+	}
+}
+
 func transactionFixture(t *testing.T, global bool) (paths, Options, string) {
 	t.Helper()
 	testutil.IsolateHome(t)
@@ -630,5 +674,60 @@ func TestRequirementsAccessErrorsKeepOperationSkillAndCommit(t *testing.T) {
 	want := "read requirements team/code-review at " + shortCommit(access.Commit) + ": git read failed"
 	if err == nil || err.Error() != want || !errors.Is(err, cause) {
 		t.Fatalf("error = %v; want %s", err, want)
+	}
+}
+
+func TestManagedGitignoreRollback(t *testing.T) {
+	p, opts, repo := transactionFixture(t, false)
+	transactionRelease(t, repo, "alpha", "1.0.0")
+	transactionRelease(t, repo, "beta", "1.0.0")
+	m, err := manifest.Load(p.manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Gitignore = &manifest.Gitignore{Skills: "managed"}
+	if err := m.Save(p.manifest); err != nil {
+		t.Fatal(err)
+	}
+	if err := Add(opts, "alpha"); err != nil {
+		t.Fatal(err)
+	}
+	ignorePath := filepath.Join(p.root, ".gitignore")
+	data, err := os.ReadFile(ignorePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const prefix = "# before\r\n"
+	const suffix = "# after"
+	testutil.WriteFile(t, ignorePath, prefix+string(data)+suffix)
+	before := transactionSnapshot(t, p)
+	var during []byte
+	injected := errors.New("manifest failure after gitignore rewrite")
+	applyTestHook = func(step, path string) error {
+		if step != "manifest" {
+			return nil
+		}
+		var err error
+		during, err = os.ReadFile(ignorePath)
+		if err != nil {
+			return err
+		}
+		return injected
+	}
+	t.Cleanup(func() { applyTestHook = nil })
+	err = Add(opts, "beta")
+	applyTestHook = nil
+	var pe *dependency.PlanError
+	if !errors.Is(err, injected) || !errors.As(err, &pe) || !pe.ManagedStateUntouched {
+		t.Fatalf("rollback diagnostic: %v", err)
+	}
+	if after := transactionSnapshot(t, p); !reflect.DeepEqual(before, after) {
+		t.Fatalf("rollback changed managed state:\nbefore %v\nafter %v", before, after)
+	}
+	want := prefix + gitignoreStart + "\n/.agents/skills/.kitt-installed\n" +
+		"/.agents/skills/alpha/\n/.agents/skills/beta/\n/.claude/skills/alpha\n/.claude/skills/beta\n" +
+		gitignoreEnd + "\n" + suffix
+	if string(during) != want {
+		t.Fatalf(".gitignore before rollback = %q, want %q", during, want)
 	}
 }

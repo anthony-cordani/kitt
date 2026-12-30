@@ -310,7 +310,7 @@ func stageAndApplyPlan(p paths, m *manifest.Manifest, plan *dependency.Plan, acc
 	if err = applyStep("finish", p.root); err != nil {
 		return nil, err
 	}
-	if err = finish(p, sortedNames(next.Skills), prune, &report); err != nil {
+	if err = finish(p, sortedNames(next.Skills), prune, &report, next); err != nil {
 		return nil, err
 	}
 	if p.installed.dirty {
